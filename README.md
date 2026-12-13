@@ -68,7 +68,7 @@ In your copy the Status section above then says that it is not verified on Fabri
 The same models run three ways. DuckDB is the default and the only mode that needs no account. The two Fabric modes need a Fabric workspace, which [docs/fabric-setup.md](docs/fabric-setup.md) walks through from the trial to teardown.
 
 1. **DuckDB, the default.** `make demo` (or `uv run demo`). It needs no account and no network beyond the first download.
-2. **Self-hosted on a Fabric Lakehouse.** Run `make setup-fabric` once to create the schema-enabled Lakehouse, then `make demo-fabric` to land the months each registered source declares in `FABRIC_DEFAULT_MONTHS`, build and print the closing summary, or `make build-fabric` to build only. Without make, use `uv run --locked --extra fabric setup-fabric`, `demo --target fabric` and `build-fabric`. They need `az login` and these variables, each explained in the guide's [environment variables](docs/fabric-setup.md#environment-variables) section:
+2. **Self-hosted on a Fabric Lakehouse.** Run `make setup-fabric` once to create the schema-enabled Lakehouse, then `make demo-fabric` to land the months each registered source declares in `FABRIC_DEFAULT_MONTHS`, build and print the closing summary, or `make build-fabric` to build only. Without make, and in PowerShell, use `uv run --locked --extra fabric setup-fabric`, `demo --target fabric` and `build-fabric`. They need `az login` and these variables, each explained in the guide's [environment variables](docs/fabric-setup.md#environment-variables) section, which shows how to load them in Bash and in PowerShell:
 
    - `FABRIC_WORKSPACE_ID` and `FABRIC_LAKEHOUSE_ID`, both UUIDs, and `FABRIC_LAKEHOUSE`, the Lakehouse name. All three are required.
    - `FABRIC_SCHEMA`, default `dbo`, which must differ from the Lakehouse name.
@@ -330,7 +330,7 @@ The Fabric commands sign in through the Azure CLI. When it has no valid session 
 could not get a token from az login; run `az login` and retry
 ```
 
-What to do: sign in, then check who you are:
+What to do: sign in, then check who you are (the commands are the same in Bash and PowerShell):
 
 ```bash
 az login --allow-no-subscriptions --tenant <tenant>

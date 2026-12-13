@@ -7,7 +7,11 @@ were verified on Fabric and when; this page does not repeat it. The reasons behi
 [ADR 0006](decisions/0006-fabric-lakehouse-retarget.md) (the Lakehouse, the adapter and the
 versions) and [ADR 0007](decisions/0007-lakehouse-landing-sink.md) (how files reach the Lakehouse).
 
-Every command is POSIX shell (macOS and Linux). Windows PowerShell equivalents are not covered.
+Commands are given for two shells: Bash on macOS and Linux, and PowerShell on Windows. Where the
+two differ, a command is shown twice, as a Bash block that starts open and a PowerShell block that
+opens on a click. A command shown only once is the same in both shells, which is true of the plain
+`uv run`, `az` and `gh` commands. The `make` targets are a macOS and Linux convenience, so the
+PowerShell blocks run the `uv run` command each target wraps.
 Every value that belongs to your tenant is written as a placeholder: `<workspace-id>`,
 `<lakehouse-id>`, `<tenant>`, `<owner>/<repo>`. Keep your real values in gitignored files such as
 `.env.fabric` and never commit one.
@@ -52,6 +56,9 @@ Find the workspace id in the portal: open the workspace and read the address, wh
 `https://app.fabric.microsoft.com/groups/<workspace-id>/...`. Then create a gitignored
 `.env.fabric` with the workspace id and a name for the Lakehouse:
 
+<details open>
+<summary>Bash</summary>
+
 ```bash
 cat > .env.fabric <<'EOF'
 FABRIC_WORKSPACE_ID=<workspace-id>
@@ -59,15 +66,47 @@ FABRIC_LAKEHOUSE=<lakehouse-name>
 EOF
 ```
 
+</details>
+<details>
+<summary>PowerShell</summary>
+
+```powershell
+@'
+FABRIC_WORKSPACE_ID=<workspace-id>
+FABRIC_LAKEHOUSE=<lakehouse-name>
+'@ | Set-Content -Path .env.fabric
+```
+
+</details>
+
 Load the file and run the setup command. It prints one line, `FABRIC_LAKEHOUSE_ID=<lakehouse-id>`,
 and the block appends that line to the file:
+
+<details open>
+<summary>Bash</summary>
 
 ```bash
 set -a; . ./.env.fabric; set +a
 make -s setup-fabric >> .env.fabric
 ```
 
-Without make: `uv run --locked --extra fabric setup-fabric >> .env.fabric`.
+</details>
+<details>
+<summary>PowerShell</summary>
+
+```powershell
+Get-Content .env.fabric | Where-Object { $_ -match '^\w+=' } | ForEach-Object {
+    $name, $value = $_ -split '=', 2
+    Set-Item -Path "env:$name" -Value $value
+}
+uv run --locked --extra fabric setup-fabric | Add-Content -Path .env.fabric
+```
+
+</details>
+
+In Bash without make: `uv run --locked --extra fabric setup-fabric >> .env.fabric`. In PowerShell,
+append with `Add-Content` as above and not with `>>`, which writes UTF-16 in Windows PowerShell 5.1
+and leaves the file in two encodings.
 
 `setup-fabric` looks the Lakehouse up by name in the workspace and creates it with schemas enabled
 (`enableSchemas: true`) only when there is none. It is idempotent: a second run finds the Lakehouse
@@ -84,9 +123,25 @@ it appears when the first table is written ([ADR 0007](decisions/0007-lakehouse-
 Every run mode reads its connection from these variables, through `profiles.yml`. Load the file
 before each command (every new shell needs it):
 
+<details open>
+<summary>Bash</summary>
+
 ```bash
 set -a; . ./.env.fabric; set +a
 ```
+
+</details>
+<details>
+<summary>PowerShell</summary>
+
+```powershell
+Get-Content .env.fabric | Where-Object { $_ -match '^\w+=' } | ForEach-Object {
+    $name, $value = $_ -split '=', 2
+    Set-Item -Path "env:$name" -Value $value
+}
+```
+
+</details>
 
 | Variable | Needed | Meaning |
 | --- | --- | --- |
@@ -152,10 +207,26 @@ HTTP 430 `TooManyRequestsForCapacity`. So before a self-hosted build, the demo o
 and never while a native job run is in progress, count the workspace's sessions that have not
 ended. The count must be 0:
 
+<details open>
+<summary>Bash</summary>
+
 ```bash
 TOKEN=$(az account get-access-token --scope https://api.fabric.microsoft.com/.default --query accessToken -o tsv)
 curl -s -H "Authorization: Bearer $TOKEN" "https://api.fabric.microsoft.com/v1/workspaces/$FABRIC_WORKSPACE_ID/spark/livySessions" | python3 -c 'import json, sys; ended = ("Succeeded", "Failed", "Cancelled", "Dead", "Killed"); print(sum(1 for s in json.load(sys.stdin).get("value", []) if s.get("state") not in ended))'
 ```
+
+</details>
+<details>
+<summary>PowerShell</summary>
+
+```powershell
+$token = az account get-access-token --scope https://api.fabric.microsoft.com/.default --query accessToken -o tsv
+$reply = Invoke-RestMethod -Headers @{ Authorization = "Bearer $token" } -Uri "https://api.fabric.microsoft.com/v1/workspaces/$env:FABRIC_WORKSPACE_ID/spark/livySessions"
+$ended = 'Succeeded', 'Failed', 'Cancelled', 'Dead', 'Killed'
+@($reply.value | Where-Object { $_ -and $_.state -notin $ended }).Count
+```
+
+</details>
 
 This is the Fabric REST call `GET /v1/workspaces/<workspace-id>/spark/livySessions`. Once it prints
 0, wait another minute or so before you start. `verify-fabric` waits for the capacity before each
@@ -169,11 +240,24 @@ limit.
 `build-fabric` checks the variables, runs `dbt deps`, then `dbt build --target fabric`, and stops
 at the first failure:
 
+<details open>
+<summary>Bash</summary>
+
 ```bash
 make build-fabric
 ```
 
-Without make: `uv run --locked --extra fabric build-fabric`. For the synthetic fixture (which
+</details>
+<details>
+<summary>PowerShell</summary>
+
+```powershell
+uv run --locked --extra fabric build-fabric
+```
+
+</details>
+
+Without make, the PowerShell command works in Bash as well. For the synthetic fixture (which
 breaches the real quarantine levels by design, so its levels tests are left out), build with the
 `fabric_fixture` selector: `uv run --locked --extra fabric build-fabric --selector fabric_fixture`.
 Add `--summary-file FILE` to append a Markdown summary of the counts and any failing node.
@@ -182,10 +266,30 @@ Add `--summary-file FILE` to append a Markdown summary of the counts and any fai
 
 `make demo-fabric` does the whole project in one command: it lands the months each registered
 source declares in `FABRIC_DEFAULT_MONTHS` through the sink, runs `dbt deps`, builds, and prints the same closing summary as `make demo`, read back from the Lakehouse.
-It reads the summary in one Spark session, after one wait for the capacity. `MONTHS` and
-`ALLOW_LARGE=1` work as they do for `make demo`. `make demo-fabric CLEAN=1` first drops `bronze`,
+It reads the summary in one Spark session, after one wait for the capacity. Check the capacity
+before you start it.
+
+<details open>
+<summary>Bash</summary>
+
+```bash
+make demo-fabric
+```
+
+</details>
+<details>
+<summary>PowerShell</summary>
+
+```powershell
+uv run --locked --extra fabric demo --target fabric
+```
+
+</details>
+
+`MONTHS` and `ALLOW_LARGE=1` work as they do for `make demo`; in PowerShell, pass `--months` and
+`--allow-large` instead. `make demo-fabric CLEAN=1` (`--clean` in PowerShell) first drops `bronze`,
 `silver` and `gold` (after `dbt deps` has succeeded) and rebuilds them from scratch; it never drops
-`landing`. Check the capacity before you start it.
+`landing`.
 
 ## Known limits
 
@@ -284,6 +388,9 @@ setting is missing. It never opens issues.
 can never rewrite the Lakehouse your verification record is built from. Create it with its own env
 file, choosing a name that identifies nothing, because it appears in run logs:
 
+<details open>
+<summary>Bash</summary>
+
 ```bash
 cat > .env.fabric-ci <<'EOF'
 FABRIC_WORKSPACE_ID=<workspace-id>
@@ -292,6 +399,24 @@ EOF
 set -a; . ./.env.fabric-ci; set +a
 make -s setup-fabric >> .env.fabric-ci
 ```
+
+</details>
+<details>
+<summary>PowerShell</summary>
+
+```powershell
+@'
+FABRIC_WORKSPACE_ID=<workspace-id>
+FABRIC_LAKEHOUSE=<ci-lakehouse-name>
+'@ | Set-Content -Path .env.fabric-ci
+Get-Content .env.fabric-ci | Where-Object { $_ -match '^\w+=' } | ForEach-Object {
+    $name, $value = $_ -split '=', 2
+    Set-Item -Path "env:$name" -Value $value
+}
+uv run --locked --extra fabric setup-fabric | Add-Content -Path .env.fabric-ci
+```
+
+</details>
 
 **Sign-in with OIDC (the setup that was run live).** The workflow signs in with GitHub OIDC through
 `azure/login`, so no client secret is stored. You need an Entra app registration with one
@@ -344,11 +469,29 @@ federated credential, a service principal and a workspace role:
    `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `FABRIC_WORKSPACE_ID` and `FABRIC_CI_LAKEHOUSE_ID`; then the
    variable `FABRIC_CI_LAKEHOUSE` (the CI Lakehouse name), and last the variable `ENABLE_FABRIC`:
 
+   <details open>
+   <summary>Bash</summary>
+
    ```bash
    printf '%s' "<value>" | gh secret set AZURE_CLIENT_ID -R <owner>/<repo>
    gh variable set FABRIC_CI_LAKEHOUSE -R <owner>/<repo> --body "<ci-lakehouse-name>"
    gh variable set ENABLE_FABRIC -R <owner>/<repo> --body true
    ```
+
+   </details>
+   <details>
+   <summary>PowerShell</summary>
+
+   ```powershell
+   "<value>" | gh secret set AZURE_CLIENT_ID -R <owner>/<repo>
+   gh variable set FABRIC_CI_LAKEHOUSE -R <owner>/<repo> --body "<ci-lakehouse-name>"
+   gh variable set ENABLE_FABRIC -R <owner>/<repo> --body true
+   ```
+
+   </details>
+
+   PowerShell adds a line ending to piped text, and `gh secret set` strips it, so the secret holds
+   the value alone.
 
 7. Check the capacity (no session active, and no native run in progress), then dispatch:
 
@@ -372,9 +515,22 @@ secret is a credential that can leak and expire.
 To re-run the whole sequence on a Fabric Lakehouse that holds only the synthetic fixture (the
 native job's builds, a self-hosted build and DuckDB parity), with the capacity free:
 
+<details open>
+<summary>Bash</summary>
+
 ```bash
 make verify-fabric
 ```
+
+</details>
+<details>
+<summary>PowerShell</summary>
+
+```powershell
+uv run --locked --extra fabric verify-fabric sequence
+```
+
+</details>
 
 It needs `FABRIC_DBT_JOB_ID`. It runs `verify-fabric init`, lands the fixture, then asks you to
 start four native builds in the portal (the third is a full refresh, with the variant file landed
