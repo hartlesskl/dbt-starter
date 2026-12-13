@@ -1,0 +1,55 @@
+# Parses the PowerShell blocks of the Fabric setup guide (docs/fabric-setup.md) on Windows, with the
+# parser of Windows PowerShell 5.1, the shell Windows starts by default, and of PowerShell 7. The
+# 5.1 parser rejects syntax that PowerShell 7 accepts (`&&`, `||`, `?:`), and only Windows has it.
+# No block is run: the parser reads the text, so nothing signs in, no secret is used and no data is
+# downloaded. The gate runs the same test file on every pull request, where `bash -n` reads the
+# Bash blocks and PowerShell 7 parses the PowerShell blocks when the runner has it.
+#
+# It runs on pull requests and pushes to main that change the guide or the check, and by hand. It
+# is not a required check: a check with a paths filter does not run on a pull request that changes
+# none of its paths, so requiring it would leave those pull requests waiting.
+name: guide-shells
+
+on:
+  pull_request:
+    paths:
+      - docs/fabric-setup.md
+      - tests/support/guide_shells.py
+      - tests/support/parse_powershell.ps1
+      - tests/conventions/test_guide_shells.py
+      - .github/workflows/guide-shells.yml
+  push:
+    branches: [main]
+    paths:
+      - docs/fabric-setup.md
+      - tests/support/guide_shells.py
+      - tests/support/parse_powershell.ps1
+      - tests/conventions/test_guide_shells.py
+      - .github/workflows/guide-shells.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same ref makes the older run pointless.
+concurrency:
+  group: guide-shells-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guide-shells:
+    name: guide-shells
+    runs-on: windows-latest
+    timeout-minutes: 15
+    # The test fails, instead of skipping, when either PowerShell is missing from the runner.
+    env:
+      GUIDE_SHELLS_REQUIRED: powershell pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked pytest tests/conventions/test_guide_shells.py -q

@@ -115,6 +115,8 @@ The fixture's quarantine rate is far above any real level by design, so the gate
 
 The template also has a `skeleton` check (`uv run --locked --extra fabric skeleton`). On every pull request and every push to main it copies the tracked files to a temporary folder, runs `remove-example` there, and runs that copy's whole gate, its demo and the site step, so the skeleton you adopt is always proven to work. The check proves the removal, so `remove-example` deletes its workflow in your copy and your copy does not run it.
 
+The shell commands in [docs/fabric-setup.md](docs/fabric-setup.md) are parsed, never run. The gate's `tests` step runs `bash -n` on every Bash block and, where the runner has PowerShell 7, parses every PowerShell block with it. The `guide-shells` workflow (`.github/workflows/guide-shells.yml`) parses the PowerShell blocks again on a Windows runner, with Windows PowerShell 5.1 and PowerShell 7, because 5.1 rejects syntax that 7 accepts. It runs only on pull requests and pushes that change the guide or the check, so it is not a required check. A parse error names the guide line and the line of the block's opening fence.
+
 <!-- example:begin -->
 ## What the demo builds
 
